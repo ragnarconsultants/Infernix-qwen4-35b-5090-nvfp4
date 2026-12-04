@@ -1,25 +1,53 @@
+# Infernix · Qwen4-35B-A3B on RTX 5090 (NVFP4)
+
+A fork of [eugene-kamenev/Infernix-dgx-spark-gb10](https://github.com/eugene-kamenev/Infernix-dgx-spark-gb10) focused on one
+target: **Qwen4-35B-A3B NVFP4 on a single GeForce RTX 5090** (`sm_120a`, x86-64, 32 GB).
+
+| | RTX 5090, Qwen4-35B-A3B NVFP4 `FastQ-RHT16`, one request at a time |
+|---|---|
+| Decode | **~430-600 tok/s** (greedy, 600-700 token answers); upstream's author measured 400+ tok/s on his own 5090 |
+| Prefill | 138K-token prompt in 6.0 s cold, 0.1 s from the prefix cache; ~17K tok/s (upstream's measurement) |
+| Context | 262K tokens, int8 KV |
+| Features | MTP + LM-head + n-gram speculative decoding, tool calls, vision, OpenAI-compatible server |
+| Memory | ~20 GiB of weights and all routed experts in VRAM; the 19 GiB PLE n-gram table in host RAM |
+
+### Try it
+
+An RTX 5090 on x86-64 Linux with CUDA 13.x and about 45 GB of RAM. Build:
+
+```bash
+sudo apt-get install -y libjpeg-turbo8-dev
+cmake -B build-native -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CUDA_ARCHITECTURES=120a
+ninja -C build-native -j "$(nproc)" infernix-serve
+```
+
+Fetch upstream's pre-converted artifact (40 GB: model + n-gram table) and start the OpenAI-compatible server:
+
+```bash
+hf download eugene-kamenev/Qwen4-35B-A3B-NVFP4-FastQ-RHT16-Infernix --local-dir models/qwen4
+MODEL_PATH=models/qwen4/Qwen4-35B-A3B-NVFP4-FastQ-RHT16-Infernix.infernix \
+NGRAM_PATH=models/qwen4/Qwen4-35B-A3B-NVFP4-Infernix.infernix.ngram \
+KV_CAPACITY=262144 MAX_CONCURRENCY=1 ./tools/run_qwen4_35b.sh
+```
+
+### What this fork changes
+
+Sent upstream as [PR #14](https://github.com/eugene-kamenev/Infernix-dgx-spark-gb10/pull/14); GB10 builds are unchanged.
+
+- `sm_120a` builds next to GB10's `sm_121a`, with the host libjpeg on x86-64.
+- On a discrete GPU, Qwen4's routed experts go to VRAM when they all fit (`INFERNIX_EXPERTS_ON_GPU=0` keeps them in host memory).
+- x86 AVX2 / AVX-VNNI / AVX-512 VNNI CPU-expert routes beside the NEON ones, for models whose experts do not fit in VRAM.
+- Route tables are upstream's GB10 ones: 5090-specific routes were swept and measured, and lost 3.5% end to end.
+
+Apache-2.0, as upstream. Fork maintained by [@ragnarconsultants](https://github.com/ragnarconsultants).
+
+---
+
+*Upstream's README follows (GB10 / DGX Spark).*
+
 # Infernix
 
 A from-scratch C++20/CUDA single-GPU inference engine retuned for the **NVIDIA DGX Spark** (`NVIDIA GB10`, `sm_121a`, 128 GB unified LPDDR5X, 64-bit Linux `aarch64`), based on [Infernix](https://github.com/Wallawalla47) and [NInfer](https://github.com/Neroued/ninfer).
-
-> **RTX 5090 port.** This fork runs [eugene-kamenev/Infernix-dgx-spark-gb10](https://github.com/eugene-kamenev/Infernix-dgx-spark-gb10)
-> (Infernix for NVIDIA GB10 / DGX Spark) on a single **GeForce RTX 5090** (`sm_120a`, x86-64, 32 GB): **Qwen4-35B-A3B
-> NVFP4 at ~430-600 tok/s decode** with 262K context, MTP + n-gram speculative decoding, tool calls and vision.
-> Upstream's author confirmed it on his own 5090 (17K tok/s prefill, 400+ tok/s decode, one request at a time).
-> The changes are in [PR #14](https://github.com/eugene-kamenev/Infernix-dgx-spark-gb10/pull/14): `sm_120a` builds,
-> routed experts in VRAM on a discrete GPU, and x86 AVX2 / AVX-VNNI / AVX-512 CPU-expert routes. GB10 builds are unchanged.
->
-> **Try it** (RTX 5090, x86-64 Linux, CUDA 13.x, ~45 GB RAM for the n-gram table): build as in
-> [RTX 5090](#rtx-5090-sm_120a-x86-64) below, then fetch upstream's pre-converted artifact (40 GB) and start the server:
->
-> ```bash
-> hf download eugene-kamenev/Qwen4-35B-A3B-NVFP4-FastQ-RHT16-Infernix --local-dir models/qwen4
-> MODEL_PATH=models/qwen4/Qwen4-35B-A3B-NVFP4-FastQ-RHT16-Infernix.infernix \
-> NGRAM_PATH=models/qwen4/Qwen4-35B-A3B-NVFP4-Infernix.infernix.ngram \
-> KV_CAPACITY=262144 MAX_CONCURRENCY=1 ./tools/run_qwen4_35b.sh
-> ```
->
-> Apache-2.0, as upstream. Changes in this fork by [@ragnarconsultants](https://github.com/ragnarconsultants).
 
 ## Features
 
