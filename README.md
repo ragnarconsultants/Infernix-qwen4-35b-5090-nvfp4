@@ -2,6 +2,25 @@
 
 A from-scratch C++20/CUDA single-GPU inference engine retuned for the **NVIDIA DGX Spark** (`NVIDIA GB10`, `sm_121a`, 128 GB unified LPDDR5X, 64-bit Linux `aarch64`), based on [Infernix](https://github.com/Wallawalla47) and [NInfer](https://github.com/Neroued/ninfer).
 
+> **RTX 5090 port.** This fork runs [eugene-kamenev/Infernix-dgx-spark-gb10](https://github.com/eugene-kamenev/Infernix-dgx-spark-gb10)
+> (Infernix for NVIDIA GB10 / DGX Spark) on a single **GeForce RTX 5090** (`sm_120a`, x86-64, 32 GB): **Qwen4-35B-A3B
+> NVFP4 at ~430-600 tok/s decode** with 262K context, MTP + n-gram speculative decoding, tool calls and vision.
+> Upstream's author confirmed it on his own 5090 (17K tok/s prefill, 400+ tok/s decode, one request at a time).
+> The changes are in [PR #14](https://github.com/eugene-kamenev/Infernix-dgx-spark-gb10/pull/14): `sm_120a` builds,
+> routed experts in VRAM on a discrete GPU, and x86 AVX2 / AVX-VNNI / AVX-512 CPU-expert routes. GB10 builds are unchanged.
+>
+> **Try it** (RTX 5090, x86-64 Linux, CUDA 13.x, ~45 GB RAM for the n-gram table): build as in
+> [RTX 5090](#rtx-5090-sm_120a-x86-64) below, then fetch upstream's pre-converted artifact (40 GB) and start the server:
+>
+> ```bash
+> hf download eugene-kamenev/Qwen4-35B-A3B-NVFP4-FastQ-RHT16-Infernix --local-dir models/qwen4
+> MODEL_PATH=models/qwen4/Qwen4-35B-A3B-NVFP4-FastQ-RHT16-Infernix.infernix \
+> NGRAM_PATH=models/qwen4/Qwen4-35B-A3B-NVFP4-Infernix.infernix.ngram \
+> KV_CAPACITY=262144 MAX_CONCURRENCY=1 ./tools/run_qwen4_35b.sh
+> ```
+>
+> Apache-2.0, as upstream. Changes in this fork by [@ragnarconsultants](https://github.com/ragnarconsultants).
+
 ## Features
 
 - **Native `sm_121a` Execution**: Retuned CUDA kernels (`NVFP4 A4` TMA, `1:1` FP32 Tensor Core accumulation, 24 MiB L2 CTA rasterization) with unified-memory MoE residency and streaming Per-Layer Embedding (PLE) n-gram tables.
